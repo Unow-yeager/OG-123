@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "722449390591",
+    "project_id": "grind-ee582",
+    "storage_bucket": "grind-ee582.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:722449390591:android:c15520ee6ea3fb8af3e5ca",
+        "android_client_info": {
+          "package_name": "com.OG.Project"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDIpM3zcN4cYYEI40FwAYwVrDp-OP2FiI4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:722449390591:android:85952196d4e367f2f3e5ca",
+        "android_client_info": {
+          "package_name": "com.example.project_og"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDIpM3zcN4cYYEI40FwAYwVrDp-OP2FiI4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

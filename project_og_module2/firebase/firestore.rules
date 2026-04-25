@@ -1,0 +1,171 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isAdmin(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data.role == 'admin';
+    }
+    
+    function isPublicUser(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data.role == 'public_user';
+    }
+    
+    function isCurrentUser(userId) {
+      return request.auth.uid == userId;
+    }
+    
+    function isOwnDocument(userId) {
+      return request.auth.uid == userId;
+    }
+    
+    // Users Collection
+    match /users/{userId} {
+      // Read: Users can read their own data and admins can read all
+      allow read: if isAuthenticated() && 
+        (isCurrentUser(userId) || isAdmin(request.auth.uid));
+      
+      // Create: Users can create their own profile
+      allow create: if isAuthenticated() && isCurrentUser(userId) &&
+        request.resource.data.email == request.auth.token.email &&
+        request.resource.data.role in ['admin', 'public_user'];
+      
+      // Update: Users can update their own profile, admins can update others
+      allow update: if isAuthenticated() &&
+        (isCurrentUser(userId) || isAdmin(request.auth.uid)) &&
+        (request.resource.data.role == resource.data.role || isAdmin(request.auth.uid));
+      
+      // Delete: Only admins can delete user accounts
+      allow delete: if isAuthenticated() && isAdmin(request.auth.uid);
+    }
+    
+    // Issues Collection
+    match /issues/{issueId} {
+      // Read: Public users see only their issues and open issues, admins see all
+      allow read: if isAuthenticated() &&
+        (isCurrentUser(resource.data.userId) || 
+         isAdmin(request.auth.uid) ||
+         resource.data.status == 'open');
+      
+      // Create: Any authenticated user can create an issue
+      allow create: if isAuthenticated() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'open' &&
+        request.resource.data.priority in ['low', 'medium', 'high', 'critical'] &&
+        request.resource.data.category in ['Infrastructure', 'Health', 'Education', 'Safety', 'Other'];
+      
+      // Update: Issue creator or admin can update
+      allow update: if isAuthenticated() &&
+        (isCurrentUser(resource.data.userId) || isAdmin(request.auth.uid)) &&
+        request.resource.data.userId == resource.data.userId && // Prevent changing user
+        request.resource.data.status in ['open', 'in_progress', 'resolved', 'closed'];
+      
+      // Delete: Only issue creator or admin can delete
+      allow delete: if isAuthenticated() &&
+        (isCurrentUser(resource.data.userId) || isAdmin(request.auth.uid));
+      
+      // Allow chat messages subcollection
+      match /messages/{messageId} {
+        allow read: if isAuthenticated() &&
+          (isCurrentUser(parent.data().userId) || isAdmin(request.auth.uid));
+        
+        allow create: if isAuthenticated() &&
+          (isCurrentUser(parent.data().userId) || isAdmin(request.auth.uid));
+      }
+    }
+    
+    // Chats Collection
+    match /chats/{chatId} {
+      // Read: Chat participants and admins
+      allow read: if isAuthenticated() &&
+        (isCurrentUser(resource.data.userId) ||
+         isCurrentUser(resource.data.adminId) ||
+         isAdmin(request.auth.uid));
+      
+      // Create: Users can create chats with admins
+      allow create: if isAuthenticated() &&
+        isCurrentUser(request.resource.data.userId) &&
+        request.resource.data.isActive == true;
+      
+      // Update: Chat participants and admins
+      allow update: if isAuthenticated() &&
+        (isCurrentUser(resource.data.userId) ||
+         isCurrentUser(resource.data.adminId) ||
+         isAdmin(request.auth.uid));
+      
+      // Delete: Only admins
+      allow delete: if isAuthenticated() && isAdmin(request.auth.uid);
+      
+      // Messages subcollection
+      match /messages/{messageId} {
+        // Read: Chat participants and admins
+        allow read: if isAuthenticated() &&
+          (isCurrentUser(parent.data().userId) ||
+           isCurrentUser(parent.data().adminId) ||
+           isAdmin(request.auth.uid));
+        
+        // Create: Only chat participants can send messages
+        allow create: if isAuthenticated() &&
+          (isCurrentUser(parent.data().userId) ||
+           isCurrentUser(parent.data().adminId)) &&
+          request.resource.data.senderId == request.auth.uid &&
+          request.resource.data.timestamp <= now;
+        
+        // Update: Sender can edit/mark as read
+        allow update: if isAuthenticated() &&
+          isCurrentUser(resource.data.senderId);
+        
+        // Delete: Sender or admin
+        allow delete: if isAuthenticated() &&
+          (isCurrentUser(resource.data.senderId) || isAdmin(request.auth.uid));
+      }
+    }
+    
+    // Notifications Collection
+    match /notifications/{notificationId} {
+      // Read: Only the recipient or admins
+      allow read: if isAuthenticated() &&
+        (isCurrentUser(resource.data.userId) || isAdmin(request.auth.uid));
+      
+      // Create: System and admins only
+      allow create: if isAuthenticated() && isAdmin(request.auth.uid);
+      
+      // Update: Recipient can mark as read, admin can update
+      allow update: if isAuthenticated() &&
+        (isCurrentUser(resource.data.userId) || isAdmin(request.auth.uid)) &&
+        (request.resource.data.userId == resource.data.userId); // Prevent changing recipient
+      
+      // Delete: Recipient or admin
+      allow delete: if isAuthenticated() &&
+        (isCurrentUser(resource.data.userId) || isAdmin(request.auth.uid));
+    }
+    
+    // Districts Collection (Read-only for users)
+    match /districts/{districtId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() && isAdmin(request.auth.uid);
+    }
+    
+    // Admin Logs Collection (Admin only)
+    match /admin_logs/{logId} {
+      // Read: Only admins can view logs
+      allow read: if isAuthenticated() && isAdmin(request.auth.uid);
+      
+      // Create: Admins create logs for their actions
+      allow create: if isAuthenticated() && isAdmin(request.auth.uid) &&
+        request.resource.data.adminId == request.auth.uid;
+      
+      // Prevent updates and deletes
+      allow update, delete: if false;
+    }
+    
+    // Deny all other accesses by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,91 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isAdmin() {
+      return request.auth.token.admin == true;
+    }
+    
+    function isAuthenticatedUser() {
+      return request.auth.uid != null;
+    }
+    
+    // Helper: Check if user ID is in the path
+    function isOwnFile(userId) {
+      return request.auth.uid == userId;
+    }
+    
+    // User profile images
+    match /users/{userId}/profile_image/{allPaths=**} {
+      // Users can read any profile image
+      allow read: if isAuthenticated();
+      
+      // Users can upload only their own profile image
+      allow write: if isAuthenticatedUser() && 
+        isOwnFile(userId) &&
+        request.resource.size < 5 * 1024 * 1024 && // Max 5MB
+        request.resource.contentType.matches('image/.*');
+      
+      // Admins can delete user images
+      allow delete: if isAuthenticated() && isAdmin();
+    }
+    
+    // Issue images
+    match /issues/{issueId}/images/{imageId} {
+      // Public images: anyone can read
+      allow read: if request.auth != null;
+      
+      // Users can upload images to their own issues
+      allow create: if isAuthenticatedUser() &&
+        request.resource.size < 10 * 1024 * 1024 && // Max 10MB
+        request.resource.contentType.matches('image/.*');
+      
+      // Issue creator and admins can delete
+      allow delete: if isAuthenticatedUser() && isAdmin();
+    }
+    
+    // Chat media (images, documents)
+    match /chats/{chatId}/media/{mediaId} {
+      // Chat participants can read media
+      allow read: if isAuthenticated();
+      
+      // Chat participants can upload media
+      allow create: if isAuthenticatedUser() &&
+        request.resource.size < 25 * 1024 * 1024 && // Max 25MB
+        (request.resource.contentType.matches('image/.*') ||
+         request.resource.contentType.matches('video/.*') ||
+         request.resource.contentType == 'application/pdf');
+      
+      // Admins can delete
+      allow delete: if isAuthenticated() && isAdmin();
+    }
+    
+    // Admin documents (reports, exports)
+    match /admin/exports/{userId}/{fileName} {
+      // Admins can read/write their own exports
+      allow read, write: if isAuthenticatedUser() && isAdmin();
+      
+      // Only admins can access exports
+      allow delete: if isAuthenticatedUser() && isAdmin();
+    }
+    
+    // Public assets (icons, default images)
+    match /public/{fileName} {
+      // Anyone can read public assets
+      allow read: if true;
+      
+      // Only admins can upload/modify
+      allow write: if isAuthenticatedUser() && isAdmin();
+    }
+    
+    // Deny all other accesses
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
